@@ -32,7 +32,10 @@ the upstream build and shipped inside the upstream archive.
    - `arm64-v8a` (most phones)
    - `armeabi-v7a` (older 32-bit devices)
    - `x86_64` (emulators / x86 devices)
-4. Install. Obtainium will then notify you and update whenever a new version is
+4. Optional: to get upstream beta builds, enable **Include prereleases** in the
+   app's Obtainium settings. Pre-releases are mirrored as GitHub pre-releases;
+   with the setting off, Obtainium sticks to stable versions.
+5. Install. Obtainium will then notify you and update whenever a new version is
    mirrored here.
 
 Each release contains:
@@ -46,12 +49,13 @@ Each release contains:
 ## How the mirror works
 
 A scheduled GitHub Actions workflow ([`.github/workflows/mirror.yml`](.github/workflows/mirror.yml))
-runs every 6 hours. It checks the newest upstream release, and if it has not been
-mirrored yet, it downloads the Android archives, extracts each `.apk`, renames it
-per architecture, and creates a matching release here. The job is idempotent, so
+runs every 6 hours. It checks the newest upstream releases, pre-releases included,
+and for each one that has not been mirrored yet it downloads the Android archives, extracts each `.apk`, renames it
+per architecture, and creates a matching release here (marked as a pre-release when upstream's is). The job is idempotent, so
 re-runs only mirror genuinely new versions. See [`mirror.sh`](mirror.sh) for the
 exact logic. You can also trigger it manually from the Actions tab; the
-`mirror_limit` input lets you backfill more than just the latest release.
+`mirror_limit` input sets how many upstream releases to check (default 5), and
+`include_prereleases` lets you turn off pre-release mirroring for a run.
 
 ## License and attribution
 

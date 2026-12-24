@@ -9,24 +9,36 @@ set -euo pipefail
 
 SOURCE_REPO="${SOURCE_REPO:-edde746/plezy}"
 TARGET_REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY must be set}"
-# Number of newest upstream releases to check each run. Default 1 (latest only).
-MIRROR_LIMIT="${MIRROR_LIMIT:-1}"
+# Number of newest upstream releases to check each run. Pre-releases count
+# towards this limit, so keep it high enough that a run of betas cannot hide
+# a stable release. Already-mirrored tags are skipped cheaply.
+MIRROR_LIMIT="${MIRROR_LIMIT:-5}"
+# Mirror upstream pre-releases too (published here as pre-releases).
+INCLUDE_PRERELEASES="${INCLUDE_PRERELEASES:-true}"
 
 workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT
 
-echo "Mirroring up to ${MIRROR_LIMIT} newest release(s): ${SOURCE_REPO} -> ${TARGET_REPO}"
+echo "Mirroring up to ${MIRROR_LIMIT} newest release(s) (pre-releases: ${INCLUDE_PRERELEASES}): ${SOURCE_REPO} -> ${TARGET_REPO}"
 
-mapfile -t tags < <(gh release list --repo "$SOURCE_REPO" \
-  --limit "$MIRROR_LIMIT" --exclude-drafts --exclude-pre-releases \
-  --json tagName --jq '.[].tagName')
+list_flags=(--limit "$MIRROR_LIMIT" --exclude-drafts)
+if [ "$INCLUDE_PRERELEASES" != "true" ]; then
+  list_flags+=(--exclude-pre-releases)
+fi
+
+# Oldest first, so the newest stable release ends up marked "Latest" here.
+mapfile -t tags < <(gh release list --repo "$SOURCE_REPO" "${list_flags[@]}" \
+  --json tagName,isPrerelease \
+  --jq 'reverse | .[] | "\(.tagName) \(.isPrerelease)"')
 
 if [ "${#tags[@]}" -eq 0 ]; then
   echo "No upstream releases found."
   exit 0
 fi
 
-for tag in "${tags[@]}"; do
+for entry in "${tags[@]}"; do
+  tag="${entry% *}"
+  is_prerelease="${entry##* }"
   echo "::group::${tag}"
 
   if gh release view "$tag" --repo "$TARGET_REPO" >/dev/null 2>&1; then
@@ -93,11 +105,17 @@ affiliated with or endorsed by the upstream project.
 EOF
 )"
 
-  echo "Creating release ${tag} with ${#apks[@]} APK(s) ..."
+  create_flags=()
+  if [ "$is_prerelease" = "true" ]; then
+    create_flags+=(--prerelease)
+  fi
+
+  echo "Creating release ${tag} (pre-release: ${is_prerelease}) with ${#apks[@]} APK(s) ..."
   gh release create "$tag" "${apks[@]}" \
     --repo "$TARGET_REPO" \
     --title "$tag" \
-    --notes "$notes"
+    --notes "$notes" \
+    "${create_flags[@]}"
 
   rm -rf "$reldir"
   echo "::endgroup::"

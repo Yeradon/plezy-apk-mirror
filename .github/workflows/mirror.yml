@@ -2,14 +2,19 @@ name: Mirror plezy APKs
 
 on:
   schedule:
-    # Every 6 hours. Checks the newest upstream release and mirrors it if new.
+    # Every 6 hours. Checks the newest upstream releases (incl. pre-releases) and mirrors new ones.
     - cron: '0 */6 * * *'
   workflow_dispatch:
     inputs:
       mirror_limit:
         description: 'How many of the newest upstream releases to check/mirror'
         required: false
-        default: '1'
+        default: '5'
+      include_prereleases:
+        description: 'Also mirror upstream pre-releases'
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: write
@@ -29,7 +34,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_REPO: edde746/plezy
-          MIRROR_LIMIT: ${{ github.event.inputs.mirror_limit || '1' }}
+          MIRROR_LIMIT: ${{ github.event.inputs.mirror_limit || '5' }}
+          INCLUDE_PRERELEASES: ${{ github.event.inputs.include_prereleases || 'true' }}
         run: |
           chmod +x ./mirror.sh
           ./mirror.sh
